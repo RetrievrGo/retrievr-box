@@ -1,0 +1,57 @@
+name: Documentation checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  documentation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check documentation status and content
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          errors = []
+          readme = Path("README.md")
+          if not readme.is_file() or not readme.read_text(encoding="utf-8").strip():
+              errors.append("README.md is missing or empty")
+
+          valid_statuses = {"Draft", "Under Review", "Verified", "Released"}
+          editorial_files = {
+              Path("README.md"),
+              Path("CONTRIBUTING.md"),
+              Path("CHANGELOG.md"),
+          }
+          documents = sorted(
+              path
+              for path in Path(".").rglob("*.md")
+              if ".git" not in path.parts and path not in editorial_files
+          )
+          for document in documents:
+              content = document.read_text(encoding="utf-8")
+              if not content.strip():
+                  errors.append(f"{document}: file is empty")
+                  continue
+
+              match = re.search(r"^\*\*Status:\*\* (.+)$", content, re.MULTILINE)
+              if not match or match.group(1) not in valid_statuses:
+                  errors.append(
+                      f"{document}: add **Status:** followed by one of "
+                      f"{', '.join(sorted(valid_statuses))}"
+                  )
+
+          if errors:
+              print("\n".join(errors), file=sys.stderr)
+              sys.exit(1)
+
+          print("README and documentation status checks passed.")
+          PY
